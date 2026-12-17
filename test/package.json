@@ -1,0 +1,12 @@
+{
+  "name": "streamlet-lite-tests",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "fixtures": "node fixtures.mjs",
+    "test": "node merge.test.mjs && node e2e.mjs"
+  },
+  "devDependencies": {
+    "playwright": "^1.66.0"
+  }
+}
