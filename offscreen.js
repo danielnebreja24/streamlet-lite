@@ -3,7 +3,7 @@
 // fragmented MP4 (mux.js), stage every track in the private file system, then merge the tracks into one
 // MP4 and hand a blob URL of it to the background worker, which saves it with chrome.downloads.
 
-import { Cancelled, HttpStatusError, MAX_PLAYLIST_BYTES, httpUrl, safeName } from "./engine/util.js";
+import { Cancelled, HttpStatusError, MAX_PLAYLIST_BYTES, MAX_SEGMENTS, httpUrl, safeName } from "./engine/util.js";
 import { Gate, fetchBytes, fetchText, runJobs } from "./engine/net.js";
 import { isMasterPlaylist, parseMaster, parseMedia } from "./engine/hls.js";
 import { planDash } from "./engine/dash.js";
@@ -11,6 +11,7 @@ import { indexSource, merge, sniff } from "./engine/mp4.js";
 import * as store from "./engine/store.js";
 
 const WHOLE_FILE_CHUNK = 8 * 1024 * 1024;
+const MAX_WHOLE_FILE_BYTES = 64 * 1024 ** 3; // 64 GB
 const controllers = new Map(); // jobId -> AbortController
 const outputs = new Map(); // jobId -> blob URL of the finished file
 
@@ -61,6 +62,12 @@ async function wholeFileTrack(url, signal, pageUrl) {
     const { headers } = await fetchBytes(url, { range: [0, 0], signal, pageUrl });
     const total = Number((headers.get("content-range") || "").split("/")[1]) || 0;
     if (total > 0) {
+      if (total > MAX_WHOLE_FILE_BYTES || Math.ceil(total / WHOLE_FILE_CHUNK) > MAX_SEGMENTS) {
+        throw new Error("The server reports an implausibly large file, so it was not saved.");
+      }
+      if ((await store.freeSpace()) < total * 2.2) {
+        throw new Error("Not enough free disk space to save this video (it needs about twice its size while saving).");
+      }
       const jobs = [];
       for (let start = 0; start < total; start += WHOLE_FILE_CHUNK) {
         jobs.push({ url, range: [start, Math.min(start + WHOLE_FILE_CHUNK, total) - 1] });
@@ -68,7 +75,8 @@ async function wholeFileTrack(url, signal, pageUrl) {
       return { jobs, bytes: total };
     }
   } catch (error) {
-    if (error instanceof Cancelled) throw error;
+    if (error instanceof Cancelled || !(error instanceof HttpStatusError || error instanceof TypeError ||
+        /byte range/.test(error?.message))) throw error;
   }
   return { jobs: [{ url }] };
 }

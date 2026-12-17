@@ -88,6 +88,7 @@ cd test
 npm install
 npx playwright install chromium
 node fixtures.mjs        # builds test streams with ffmpeg
+node hosts.test.mjs      # private-address rules
 node merge.test.mjs      # MP4 merging, checked with ffprobe
 node e2e.mjs             # loads the extension in Chromium and saves every test stream
 node large.mjs 10        # a 10-minute, ~600 MB stream end to end

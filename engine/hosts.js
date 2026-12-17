@@ -1,0 +1,71 @@
+// Which hosts are on the user's own machine or network. Shared by the background worker (importScripts)
+// and the engine (imported for its side effect), so it defines globals instead of exporting.
+//
+// Works on the hostname as new URL() returns it, which has already turned other IPv4 spellings
+// (2130706433, 0x7f.1, 0177.0.0.1) into dotted decimal and IPv6 into its compressed form. Names that
+// resolve to private addresses through DNS cannot be caught here: extensions have no DNS lookup.
+
+(() => {
+  function ipv4Private(a, b) {
+    return a === 0 || a === 10 || a === 127 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) ||
+      (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) || (a === 198 && (b === 18 || b === 19)) ||
+      (a === 192 && b === 0) || a >= 224; // 192.0.0/24 special, 224/4 multicast, 240/4 reserved and broadcast
+  }
+
+  // "::ffff:7f00:1" -> [0,0,0,0,0,0xffff,0x7f00,1], or null if it is not an IPv6 address.
+  function ipv6Groups(host) {
+    if (!host.includes(":")) return null;
+    let text = host;
+    const dotted = text.match(/(\d+)\.(\d+)\.(\d+)\.(\d+)$/); // a trailing embedded IPv4
+    if (dotted) {
+      const [a, b, c, d] = dotted.slice(1).map(Number);
+      text = `${text.slice(0, dotted.index)}${((a << 8) | b).toString(16)}:${((c << 8) | d).toString(16)}`;
+    }
+    const halves = text.split("::");
+    if (halves.length > 2) return null;
+    const parse = (part) => (part ? part.split(":").map((group) => Number.parseInt(group, 16)) : []);
+    const head = parse(halves[0]);
+    const tail = halves.length === 2 ? parse(halves[1]) : [];
+    const fill = 8 - head.length - tail.length;
+    if (fill < 0 || (halves.length === 1 && fill !== 0)) return null;
+    const groups = [...head, ...new Array(fill).fill(0), ...tail];
+    return groups.every((group) => Number.isInteger(group) && group >= 0 && group <= 0xffff) ? groups : null;
+  }
+
+  function isPrivateHost(hostname) {
+    const host = String(hostname || "").toLowerCase().replace(/^\[|\]$/g, "").replace(/\.+$/, "");
+    if (!host) return true;
+    if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") ||
+        host.endsWith(".internal") || host.endsWith(".home.arpa")) return true;
+    const v4 = host.match(/^(\d+)\.(\d+)\.(\d+)\.(\d+)$/);
+    if (v4) return ipv4Private(Number(v4[1]), Number(v4[2]));
+    const groups = ipv6Groups(host);
+    if (!groups) return false;
+    const [g0, g1, g2, g3, g4, g5, g6, g7] = groups;
+    const embedded = () => ipv4Private(g6 >> 8, g6 & 0xff);
+    if (groups.slice(0, 7).every((g) => g === 0)) return g7 <= 1 || embedded(); // ::, ::1, ::a.b.c.d
+    if (g0 === 0 && g1 === 0 && g2 === 0 && g3 === 0 && g4 === 0 && g5 === 0xffff) return embedded(); // IPv4-mapped
+    if (g0 === 0x64 && g1 === 0xff9b && !g2 && !g3 && !g4 && !g5) return embedded(); // NAT64
+    if (g0 === 0x2002) return ipv4Private(g1 >> 8, g1 & 0xff); // 6to4 carries an IPv4 address
+    return (g0 & 0xfe00) === 0xfc00 || (g0 & 0xffc0) === 0xfe80 || (g0 & 0xff00) === 0xff00; // ULA, link-local, multicast
+  }
+
+  // A private address may only be fetched when the page the video came from is private too.
+  function mayFetch(url, pageUrl) {
+    let host;
+    try {
+      host = new URL(url).hostname;
+    } catch {
+      return false;
+    }
+    if (!isPrivateHost(host)) return true;
+    try {
+      return isPrivateHost(new URL(pageUrl).hostname);
+    } catch {
+      return false;
+    }
+  }
+
+  globalThis.isPrivateHost = isPrivateHost;
+  globalThis.mayFetch = mayFetch;
+})();

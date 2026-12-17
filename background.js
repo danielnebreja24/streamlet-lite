@@ -1,4 +1,4 @@
-importScripts("title.js"); // cleanTitle(), STREAMLET_BUILD
+importScripts("title.js", "engine/hosts.js"); // cleanTitle(), STREAMLET_BUILD, mayFetch()
 
 // Detects media per tab, keeps the job list, and saves files. Streams (HLS/DASH) are joined by the
 // engine in the offscreen document; this worker hands it jobs and saves what it produces.
@@ -61,8 +61,9 @@ function isStreamPiece(bytes) {
   return bytes.length > 188 && bytes[0] === 0x47 && bytes[188] === 0x47; // MPEG-TS packets
 }
 
-async function isPieceOfStream(url) {
+async function isPieceOfStream(url, pageUrl) {
   if (pieceVerdicts.has(url)) return pieceVerdicts.get(url);
+  if (!mayFetch(url, pageUrl)) return false; // a public page cannot make the extension probe the local network
   if (pieceVerdicts.size > 2000) pieceVerdicts.clear();
   let verdict = false;
   const controller = new AbortController();
@@ -83,7 +84,7 @@ async function addChecked(tabId, item) {
   if (item.kind === "playlist" || MANIFEST_EXT.test(item.url)) {
     return addItem(tabId, { ...item, kind: "playlist" });
   }
-  const piece = item.kind === "segment" || (await isPieceOfStream(item.url));
+  const piece = item.kind === "segment" || (await isPieceOfStream(item.url, item.referer));
   if (piece) return;
   return addItem(tabId, item);
 }
@@ -490,6 +491,7 @@ async function downloadMedia(options) {
 // Reads a playlist to tell the master (lists the renditions) from a rendition (lists the pieces), so the
 // popup can show which one is the video and which are parts of it. Failures leave the item unclassified.
 async function probePlaylist(item) {
+  if (!mayFetch(item.url, item.referer)) return {};
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 4000);
   try {
@@ -628,7 +630,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   }
   if (msg.type === "found" && fromPage) {
     const items = (Array.isArray(msg.items) ? msg.items : []).slice(0, 200)
-      .filter((item) => typeof item?.url === "string" && /^https?:/i.test(item.url));
+      .filter((item) => typeof item?.url === "string" && /^https?:/i.test(item.url) && mayFetch(item.url, sender.url));
     Promise.all(items.map((item) => addChecked(sender.tab.id, {
       url: item.url, kind: ["audio", "video", "playlist"].includes(item.kind) ? item.kind : "video",
       title: String(msg.title || "").slice(0, 300), referer: sender.url,

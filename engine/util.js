@@ -1,5 +1,7 @@
 // Small helpers shared by the engine modules.
 
+import "./hosts.js"; // defines isPrivateHost() and mayFetch()
+
 export class Cancelled extends Error {
   constructor() {
     super("Cancelled.");
@@ -42,31 +44,12 @@ export function httpUrl(raw, base) {
   return url.href;
 }
 
-// Hosts on the user's own machine or network. A page on the public internet must not be able to make
-// the extension fetch these (the extension's requests are not limited by CORS).
-export function isPrivateHost(hostname) {
-  const host = hostname.toLowerCase().replace(/^\[|\]$/g, "");
-  if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local")) return true;
-  if (host === "::1" || host === "::" || /^f[cd][0-9a-f]{2}:/.test(host) || /^fe[89ab][0-9a-f]:/.test(host)) return true;
-  const v4mapped = host.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/);
-  const ip = (v4mapped ? v4mapped[1] : host).match(/^(\d+)\.(\d+)\.(\d+)\.(\d+)$/);
-  if (!ip) return false;
-  const [a, b] = [Number(ip[1]), Number(ip[2])];
-  return a === 0 || a === 10 || a === 127 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) ||
-    (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127);
-}
+// Private-address rules live in hosts.js, shared with the background worker.
+export const isPrivateHost = (hostname) => globalThis.isPrivateHost(hostname);
 
 // The address may be fetched unless it is private and the page the video came from is public.
 export function checkAllowed(url, pageUrl) {
-  const host = new URL(url).hostname;
-  if (!isPrivateHost(host)) return;
-  let pageHost = "";
-  try {
-    pageHost = new URL(pageUrl).hostname;
-  } catch {
-    // no page: treat as public
-  }
-  if (pageHost && isPrivateHost(pageHost)) return;
+  if (globalThis.mayFetch(url, pageUrl)) return;
   throw new Error("This stream points at your local network, which a public page is not allowed to reach.");
 }
 
