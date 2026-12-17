@@ -32,15 +32,21 @@
     return groups.every((group) => Number.isInteger(group) && group >= 0 && group <= 0xffff) ? groups : null;
   }
 
+  // Names that only resolve on a local network. None is a public top-level domain (".box" is, so it is
+  // not here). Used for the address being fetched, where a false "private" only blocks a fetch.
   const LAN_SUFFIXES = ["localhost", "local", "internal", "home.arpa", "lan", "home", "corp", "intranet",
-    "localdomain", "private", "box", "router", "router.lan"];
+    "localdomain", "private", "router"];
+  // Reserved by standards, never assignable on the public internet. Used for the page, where "private"
+  // grants access to the local network, so nothing a stranger could register may count.
+  const RESERVED_SUFFIXES = ["localhost", "local", "internal", "home.arpa"];
+  const hasSuffix = (host, list) => list.some((suffix) => host === suffix || host.endsWith(`.${suffix}`));
 
   function isPrivateHost(hostname) {
     const host = String(hostname || "").toLowerCase().replace(/^\[|\]$/g, "").replace(/\.+$/, "");
     if (!host) return true;
     // A name without a dot (http://router/, http://nas/) only resolves on a local network.
     if (!host.includes(".") && !host.includes(":")) return true;
-    if (LAN_SUFFIXES.some((suffix) => host === suffix || host.endsWith(`.${suffix}`))) return true;
+    if (hasSuffix(host, LAN_SUFFIXES)) return true;
     const v4 = host.match(/^(\d+)\.(\d+)\.(\d+)\.(\d+)$/);
     if (v4) return ipv4Private(Number(v4[1]), Number(v4[2]));
     const groups = ipv6Groups(host);
@@ -52,6 +58,16 @@
     if (g0 === 0x64 && g1 === 0xff9b && !g2 && !g3 && !g4 && !g5) return embedded(); // NAT64
     if (g0 === 0x2002) return ipv4Private(g1 >> 8, g1 & 0xff); // 6to4 carries an IPv4 address
     return (g0 & 0xfe00) === 0xfc00 || (g0 & 0xffc0) === 0xfe80 || (g0 & 0xff00) === 0xff00; // ULA, link-local, multicast
+  }
+
+  // Whether a page is on the user's own machine or network, judged strictly: only literal private IP
+  // addresses and reserved names count, never a registrable name (a stranger could own "x.box" or "ai").
+  function isPrivatePage(hostname) {
+    const host = String(hostname || "").toLowerCase().replace(/^\[|\]$/g, "").replace(/\.+$/, "");
+    if (!host) return false;
+    if (hasSuffix(host, RESERVED_SUFFIXES)) return true;
+    const literalIp = /^\d+\.\d+\.\d+\.\d+$/.test(host) || host.includes(":");
+    return literalIp && isPrivateHost(host);
   }
 
   // A private address may only be fetched when the page the video came from is private too.
@@ -67,12 +83,13 @@
     // (no page, an extension page, a blank or malformed URL) is treated as public.
     try {
       const page = new URL(pageUrl);
-      return /^https?:$/.test(page.protocol) && Boolean(page.hostname) && isPrivateHost(page.hostname);
+      return /^https?:$/.test(page.protocol) && isPrivatePage(page.hostname);
     } catch {
       return false;
     }
   }
 
   globalThis.isPrivateHost = isPrivateHost;
+  globalThis.isPrivatePage = isPrivatePage;
   globalThis.mayFetch = mayFetch;
 })();
