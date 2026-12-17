@@ -10,6 +10,8 @@ const privateUrls = [
   "http://[::1]/", "http://[::]/", "http://[::ffff:127.0.0.1]/", "http://[::ffff:7f00:1]/", "http://[::ffff:a00:1]/",
   "http://[64:ff9b::7f00:1]/", "http://[64:ff9b::c0a8:101]/", "http://[2002:7f00:1::]/", "http://[fc00::1]/",
   "http://[fd12:3456::1]/", "http://[fe80::1]/", "http://[ff02::1]/", "http://[0:0:0:0:0:0:0:1]/",
+  "http://router/", "http://nas./", "http://printer.lan/", "http://wiki.corp/", "http://fritz.box/",
+  "http://server.localdomain/", "http://files.home/",
 ];
 const publicUrls = [
   "https://example.com/", "https://cdn.example.net/a.m3u8", "http://8.8.8.8/", "http://172.32.0.1/",
@@ -30,6 +32,10 @@ const rules = [
   [mayFetch("https://cdn.example.com/x.m3u8", "https://example.com/"), true, "public -> public"],
   [mayFetch("http://127.0.0.1/x", undefined), false, "no page -> loopback"],
   [mayFetch("not a url", "https://example.com/"), false, "invalid URL"],
+  [mayFetch("http://192.168.1.1/x", ""), false, "empty page URL"],
+  [mayFetch("http://192.168.1.1/x", "file:///Users/me/page.html"), false, "file: page"],
+  [mayFetch("http://192.168.1.1/x", "chrome-extension://abc/popup.html"), false, "extension page"],
+  [mayFetch("http://192.168.1.1/x", "about:blank"), false, "blank page"],
 ];
 for (const [actual, expected, label] of rules) {
   if (actual !== expected) { console.log(`FAIL mayFetch ${label}: got ${actual}`); failed++; }

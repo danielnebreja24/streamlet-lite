@@ -32,11 +32,15 @@
     return groups.every((group) => Number.isInteger(group) && group >= 0 && group <= 0xffff) ? groups : null;
   }
 
+  const LAN_SUFFIXES = ["localhost", "local", "internal", "home.arpa", "lan", "home", "corp", "intranet",
+    "localdomain", "private", "box", "router", "router.lan"];
+
   function isPrivateHost(hostname) {
     const host = String(hostname || "").toLowerCase().replace(/^\[|\]$/g, "").replace(/\.+$/, "");
     if (!host) return true;
-    if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") ||
-        host.endsWith(".internal") || host.endsWith(".home.arpa")) return true;
+    // A name without a dot (http://router/, http://nas/) only resolves on a local network.
+    if (!host.includes(".") && !host.includes(":")) return true;
+    if (LAN_SUFFIXES.some((suffix) => host === suffix || host.endsWith(`.${suffix}`))) return true;
     const v4 = host.match(/^(\d+)\.(\d+)\.(\d+)\.(\d+)$/);
     if (v4) return ipv4Private(Number(v4[1]), Number(v4[2]));
     const groups = ipv6Groups(host);
@@ -59,8 +63,11 @@
       return false;
     }
     if (!isPrivateHost(host)) return true;
+    // Only a real http(s) page on a private address may reach private addresses; anything else
+    // (no page, an extension page, a blank or malformed URL) is treated as public.
     try {
-      return isPrivateHost(new URL(pageUrl).hostname);
+      const page = new URL(pageUrl);
+      return /^https?:$/.test(page.protocol) && Boolean(page.hostname) && isPrivateHost(page.hostname);
     } catch {
       return false;
     }

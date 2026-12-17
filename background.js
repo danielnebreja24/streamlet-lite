@@ -68,7 +68,10 @@ async function isPieceOfStream(url, pageUrl) {
   let verdict = false;
   const controller = new AbortController();
   try {
-    const res = await fetch(url, { headers: { Range: "bytes=0-399" }, credentials: "omit", signal: controller.signal });
+    // redirect "manual": a redirect is never followed, so it cannot lead to a local-network address
+    const res = await fetch(url, { headers: { Range: "bytes=0-399" }, credentials: "omit", redirect: "manual",
+      signal: controller.signal });
+    if (!res.ok) return false;
     const { value } = await res.body.getReader().read();
     verdict = Boolean(value) && isStreamPiece(value);
   } catch {
@@ -495,7 +498,8 @@ async function probePlaylist(item) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 4000);
   try {
-    const res = await fetch(item.url, { signal: controller.signal, credentials: "omit" });
+    // A redirected playlist is left unclassified rather than followed to an address that was not checked.
+    const res = await fetch(item.url, { signal: controller.signal, credentials: "omit", redirect: "manual" });
     if (!res.ok) return {};
     const text = (await res.text()).slice(0, 500000);
     if (!text.includes("#EXTM3U")) {
