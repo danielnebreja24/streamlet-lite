@@ -32,10 +32,11 @@
     return groups.every((group) => Number.isInteger(group) && group >= 0 && group <= 0xffff) ? groups : null;
   }
 
-  // Names that only resolve on a local network. None is a public top-level domain (".box" is, so it is
-  // not here). Used for the address being fetched, where a false "private" only blocks a fetch.
+  // Names commonly used only on local networks (fritz.box, nas.lan...). Used for the address being
+  // fetched, so it errs toward "private": a false match only blocks fetching a public ".box" stream from
+  // a public page. It is never used to decide that a page is private (see RESERVED_SUFFIXES).
   const LAN_SUFFIXES = ["localhost", "local", "internal", "home.arpa", "lan", "home", "corp", "intranet",
-    "localdomain", "private", "router"];
+    "localdomain", "private", "box", "router"];
   // Reserved by standards, never assignable on the public internet. Used for the page, where "private"
   // grants access to the local network, so nothing a stranger could register may count.
   const RESERVED_SUFFIXES = ["localhost", "local", "internal", "home.arpa"];
