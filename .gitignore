@@ -1,3 +1,4 @@
 test/node_modules/
 test/fixtures/
 .DS_Store
+dist/

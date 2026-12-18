@@ -1,0 +1,46 @@
+name: Bug report
+description: Something doesn't work as expected
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! Security problems should be reported privately instead: see SECURITY.md.
+        Please don't share links to private or paid content.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: input
+    id: message
+    attributes:
+      label: Message shown in the popup
+      description: Copy the exact text, if there was one.
+  - type: input
+    id: site
+    attributes:
+      label: Website
+      description: The public page where it happened, if you can share it.
+  - type: dropdown
+    id: os
+    attributes:
+      label: Computer
+      options: [Windows, Mac, Linux, Other]
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and version
+      placeholder: e.g. Chrome 131, Edge 131, Brave 1.73
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Streamlet Lite version
+      description: Shown on the extension's card on your browser's extensions page.
+      placeholder: e.g. 0.1.0

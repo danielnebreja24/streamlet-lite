@@ -27,6 +27,7 @@ Then follow the [install guide](#2-install-it-about-2-minutes) for your computer
 7. [Update or remove it](#7-update-or-remove-it)
 8. [Privacy and permissions](#8-privacy-and-permissions)
 9. [For developers](#9-for-developers)
+10. [License](#10-license)
 
 ---
 
@@ -335,6 +336,8 @@ When you install it, your browser lists the permissions it asks for. Here's why 
 | Store data (`storage`, `unlimitedStorage`) | Remembers your settings and the list of saves, and holds the video pieces temporarily while it joins them. |
 | Show notifications (`notifications`) | Shows "MP4 ready" when a save finishes. |
 
+The full [privacy policy](PRIVACY.md) has more detail.
+
 **Safety:** a website on the internet can't use Streamlet Lite to reach devices on your home or office network. Only a page that is itself on your own computer or network can do that.
 
 ---
@@ -373,3 +376,11 @@ node merge.test.mjs      # MP4 merging, checked with ffprobe
 node e2e.mjs             # loads the extension in Chromium and saves every test stream
 node large.mjs 10        # a 10-minute, ~600 MB stream end to end
 ```
+
+To build the release download, run `scripts/package.sh`. It writes `dist/streamlet-lite.zip`. See [CONTRIBUTING.md](CONTRIBUTING.md) for the release steps, and [CHANGELOG.md](CHANGELOG.md) for what changed in each version. Report security problems privately as described in [SECURITY.md](SECURITY.md).
+
+---
+
+## 10. License
+
+Streamlet Lite is free and open source under the [MIT License](LICENSE). It includes [mux.js](https://github.com/videojs/mux.js), which is under the Apache License 2.0 (see `vendor/mux.js-LICENSE`).
