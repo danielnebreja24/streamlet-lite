@@ -21,7 +21,7 @@ See [For developers](README.md#9-for-developers) in the README for how the code 
 
 Before opening a pull request:
 
-1. Run the tests in `test/` (`hosts.test.mjs`, `merge.test.mjs` and `e2e.mjs`) and make sure they pass.
+1. Run `npm test` in `test/` and make sure everything passes. CI runs the same checks on your pull request. New code needs tests: the coverage check fails if coverage drops.
 2. If you change `background.js` or how the popup talks to it, increase `STREAMLET_BUILD` in `title.js`.
 3. Keep the extension free of tracking, remote code and new permissions unless they are truly needed, and explain any new permission in the README.
 4. Update `CHANGELOG.md` under a new "Unreleased" heading.

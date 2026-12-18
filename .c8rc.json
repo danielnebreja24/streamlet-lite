@@ -1,0 +1,24 @@
+{
+  "all": true,
+  "include": [
+    "*.js",
+    "engine/*.js"
+  ],
+  "exclude": [
+    "vendor/**",
+    "test/**",
+    "scripts/**"
+  ],
+  "reporter": [
+    "text",
+    "lcov",
+    "json-summary"
+  ],
+  "report-dir": "coverage",
+  "temp-directory": "coverage/tmp",
+  "check-coverage": true,
+  "lines": 100,
+  "statements": 100,
+  "functions": 100,
+  "branches": 99.5
+}

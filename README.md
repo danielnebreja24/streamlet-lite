@@ -1,5 +1,7 @@
 # Streamlet Lite
 
+[![CI](https://github.com/danielnebreja24/streamlet-lite/actions/workflows/ci.yml/badge.svg)](https://github.com/danielnebreja24/streamlet-lite/actions/workflows/ci.yml)
+
 **Save the videos you're watching in your browser as ordinary MP4 files.**
 
 Streamlet Lite is a small add-on for your web browser. When you watch a video on a website, it notices the video and lets you save it to your computer with one click. The file lands in your **Downloads** folder and plays in any normal video player.
@@ -364,17 +366,32 @@ title.js          turns the page title into the video's file name
 popup.*           the toolbar popup
 ```
 
-Tests need Node.js 20+ and ffmpeg (ffmpeg is only used to build test streams):
+### Tests
+
+Every push to `main` and every pull request into `main` runs the full test suite on GitHub Actions ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)).
+
+| Kind | Where | What it checks |
+|---|---|---|
+| Unit | `test/unit/` | Every file of the extension on its own, with the browser's APIs simulated: playlist parsing, MP4 merging, fetching and retries, temporary files, the background worker, the save engine, the popup and the page script. |
+| Regression | `test/regression/` | Bugs and security holes that were fixed once, so they can't come back. |
+| Coverage | all of the above | Fails if line, branch, function or statement coverage of the extension's code drops below the limits in `.c8rc.json`. |
+| Integration | `test/merge.test.mjs` | Merges real video files and checks the result with ffprobe. |
+| Smoke | `test/smoke.mjs` | Builds the release zip, loads that copy in Chromium, opens the popup and saves one stream. |
+| End-to-end | `test/e2e.mjs` | Loads the extension in Chromium and saves every kind of test stream, including cancel, Download all, the hover button and the local-network guard. |
+
+To run them yourself you need Node.js 22+, and ffmpeg for the browser tests (it builds the test streams):
 
 ```
 cd test
 npm install
 npx playwright install chromium
-node fixtures.mjs        # builds test streams with ffmpeg
-node hosts.test.mjs      # private-address rules
-node merge.test.mjs      # MP4 merging, checked with ffprobe
-node e2e.mjs             # loads the extension in Chromium and saves every test stream
-node large.mjs 10        # a 10-minute, ~600 MB stream end to end
+npm run coverage         # unit + regression tests with the coverage report (coverage/index.html)
+npm run fixtures         # builds test streams with ffmpeg
+npm run test:integration # MP4 merging, checked with ffprobe
+npm run test:smoke       # the release zip loads and works
+npm run test:e2e         # saves every test stream in Chromium
+npm test                 # all of the above
+npm run test:large       # a 10-minute, ~600 MB stream end to end (not run in CI)
 ```
 
 To build the release download, run `scripts/package.sh`. It writes `dist/streamlet-lite.zip`. See [CONTRIBUTING.md](CONTRIBUTING.md) for the release steps, and [CHANGELOG.md](CHANGELOG.md) for what changed in each version. Report security problems privately as described in [SECURITY.md](SECURITY.md).

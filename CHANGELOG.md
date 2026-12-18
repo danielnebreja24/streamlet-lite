@@ -2,6 +2,19 @@
 
 All notable changes to Streamlet Lite are listed here. Versions follow the `version` field in `manifest.json`.
 
+## Unreleased
+
+### Fixed
+- A public page could make the extension fetch loopback or local-network addresses written in the old IPv4-compatible IPv6 form, such as `http://[::127.0.0.1]/`.
+- A save cancelled before it started still downloaded every piece before stopping.
+- If updating the progress display failed, one piece could be silently left out of the saved video.
+- An MP4 missing its track or movie header now fails with a clear message instead of a raw error.
+- The popup could show an unfinished percentage over a save that had already finished.
+- A save started while the popup was loading the job list could disappear from the list.
+
+### Added
+- Automated tests on every push and pull request to `main`: unit, regression, integration, smoke (on the release zip) and end-to-end in Chromium, with a coverage check.
+
 ## 0.1.0 — 2026-12-18
 
 First release.
