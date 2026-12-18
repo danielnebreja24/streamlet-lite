@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Streamlet Lite",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Save detected video and audio files, and join HLS and DASH streams into one MP4, without installing anything else.",
   "minimum_chrome_version": "116",
   "permissions": [

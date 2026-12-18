@@ -2,6 +2,15 @@
 
 All notable changes to Streamlet Lite are listed here. Versions follow the `version` field in `manifest.json`.
 
+## 0.1.2 — 2026-12-18
+
+### Security
+- A public video server could redirect a save to an address on your own computer or local network (for example `http://192.168.1.1/`). The extension refused the answer, but the request had already been sent. Such redirects are now blocked by the browser before anything is sent.
+
+### Changed
+- On public pages, streams at a bare IPv6 address, an address containing `user:password@`, or a name ending in a dot are no longer saved. Real public streams practically never use these.
+- If the browser will not accept the rules that keep a save away from your local network, the save now stops before downloading anything.
+
 ## 0.1.1 — 2026-12-18
 
 ### Fixed
