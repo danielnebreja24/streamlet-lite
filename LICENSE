@@ -20,7 +20,3 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
----
-
-vendor/mux.min.js is mux.js by Brightcove, Inc., licensed under the Apache
-License 2.0. Its license is in vendor/mux.js-LICENSE.
