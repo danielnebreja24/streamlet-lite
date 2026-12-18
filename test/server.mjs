@@ -19,7 +19,13 @@ export function startServer() {
       url.pathname = url.pathname.slice(5);
       if (!url.pathname.endsWith(".m3u8")) await new Promise((resolve) => setTimeout(resolve, 400));
     }
-    log.push({ path: url.pathname, referer: req.headers.referer || "", origin: req.headers.origin || "" });
+    log.push({ path: url.pathname, host: req.headers.host || "", referer: req.headers.referer || "",
+      origin: req.headers.origin || "" });
+    if (url.pathname.startsWith("/go/")) {
+      // /go/<anything>?to=<url>: a redirect, as a stream server or CDN might answer
+      res.writeHead(302, { location: url.searchParams.get("to") || "/" }).end();
+      return;
+    }
     if (url.pathname.startsWith("/page/")) {
       // /page/<name>?src=/hls-ts/master.m3u8 : fetches the playlist like a player would
       const name = url.pathname.slice(6);

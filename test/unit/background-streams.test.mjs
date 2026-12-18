@@ -4,6 +4,10 @@ import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { setup, flush, waitFor, senders, EXT_ID } from "../helpers/fake-chrome-background.mjs";
 
+import "../../engine/hosts.js";
+
+const { PRIVATE_URL_CONDITIONS } = globalThis;
+const ENGINE_ONLY = { initiatorDomains: [EXT_ID], tabIds: [-1], resourceTypes: ["xmlhttprequest", "other"] };
 const STREAM = "https://cdn.example/hls/master.m3u8";
 const engine = (env, message) => env.send({ type: "engine", ...message }, senders.engine);
 const started = (env, jobId) => waitFor(() => env.env.calls.offscreen.find((m) => m.type === "start" && m.job.jobId === jobId),
@@ -59,8 +63,12 @@ describe("a stream save, start to finish", () => {
     // Header rule for the hosts the engine is about to fetch from.
     assert.deepEqual(await env.send({ type: "engine-headers", jobId: "j1", hosts: ["cdn.example", "", "cdn.example"] },
       senders.engine), { ok: true });
+    const guard = PRIVATE_URL_CONDITIONS.map((condition, i) => ({ id: 2 + i, priority: 1, action: { type: "block" },
+      condition: { ...condition, ...ENGINE_ONLY } }));
+    assert.equal(guard.length, 3);
+    assert.deepEqual(env.env.calls.dnr.at(-2), { removeRuleIds: [2, 3, 4], addRules: guard }, "public page: local addresses blocked");
     const rule = {
-      id: 1, priority: 1,
+      id: 1, priority: 3,
       action: { type: "modifyHeaders", requestHeaders: [
         { header: "referer", operation: "set", value: "https://player.example/embed" },
         { header: "origin", operation: "set", value: "https://player.example" }] },
@@ -71,7 +79,8 @@ describe("a stream save, start to finish", () => {
     await env.send({ type: "engine-headers", jobId: "j1", hosts: ["keys.example"] }, senders.engine);
     assert.deepEqual(env.env.calls.dnr.at(-1).addRules[0].condition.requestDomains, ["cdn.example", "keys.example"]);
     assert.equal(env.env.calls.dnr.at(-1).addRules[0].id, 1, "the job keeps its rule id");
-    assert.equal(env.session.peek("nextRuleId"), 2);
+    assert.equal(env.env.calls.dnr.filter((call) => call.addRules[0]?.action.type === "block").length, 1, "blocked once");
+    assert.equal(env.session.peek("nextRuleId"), 5);
 
     // Progress.
     env.clock.now = 2000;
@@ -103,7 +112,7 @@ describe("a stream save, start to finish", () => {
     assert.equal(env.session.peek("stream-progress:j1").output, "C:\\Users\\me\\Downloads\\Night Train (2026).mp4");
     assert.deepEqual(env.env.calls.notifications, [{ id: "stream-j1", type: "basic",
       iconUrl: `chrome-extension://${EXT_ID}/icons/128.png`, title: "MP4 ready", message: "Night Train (2026).mp4" }]);
-    assert.deepEqual(env.env.calls.dnr.at(-1), { removeRuleIds: [1], addRules: [] }, "header rule removed");
+    assert.deepEqual(env.env.calls.dnr.at(-1), { removeRuleIds: [1, 2, 3, 4], addRules: [] }, "header and guard rules removed");
     assert.equal(env.env.sessionRules.size, 0);
     assert.equal(env.session.peek("engine-job:j1"), undefined);
     assert.equal(env.session.peek("engine-download:1"), undefined);
@@ -314,7 +323,7 @@ describe("failures", () => {
   });
 });
 
-describe("header rules", () => {
+describe("header and guard rules", () => {
   async function headers(job, hosts, setupOptions) {
     const env = setup(setupOptions);
     if (job) env.session.put("engine-job:j1", job);
@@ -322,44 +331,86 @@ describe("header rules", () => {
     assert.deepEqual(reply, { ok: true });
     return env;
   }
+  const headerRule = (env) => env.env.calls.dnr.find((call) => call.addRules[0]?.action.type === "modifyHeaders")?.addRules[0];
+  const guardRules = (env) => env.env.calls.dnr.find((call) => call.addRules[0]?.action.type !== "modifyHeaders")?.addRules;
+  const guardRule = (env) => guardRules(env)?.[0];
 
-  test("no rule without an http(s) referer or a known job", async () => {
-    for (const job of [null, { jobId: "j1" }, { jobId: "j1", referer: "" }, { jobId: "j1", referer: "chrome://newtab/" }]) {
+  test("an unknown job is refused, so the engine does not start fetching", async () => {
+    const env = setup();
+    assert.deepEqual(await env.send({ type: "engine-headers", jobId: "j1", hosts: ["cdn.example"] }, senders.engine), { ok: false });
+    assert.equal(env.env.calls.dnr.length, 0);
+  });
+
+  test("without an http(s) referer: no header rule, but local addresses are blocked", async () => {
+    for (const job of [{ jobId: "j1" }, { jobId: "j1", referer: "" }, { jobId: "j1", referer: "chrome://newtab/" }]) {
       const env = await headers(job, ["cdn.example"]);
-      assert.equal(env.env.calls.dnr.length, 0, JSON.stringify(job));
+      assert.equal(headerRule(env), undefined, JSON.stringify(job));
+      assert.deepEqual(guardRules(env).map((rule) => [rule.action.type, rule.condition]),
+        PRIVATE_URL_CONDITIONS.map((condition) => ["block", { ...condition, ...ENGINE_ONLY }]), JSON.stringify(job));
     }
+  });
+
+  test("a private page gets an allow rule for its own hosts instead of a block", async () => {
+    for (const referer of ["http://192.168.1.20:8096/web/", "http://nas.local/", "http://[::1]:8080/"]) {
+      const env = await headers({ jobId: "j1", referer }, ["192.168.1.20", "nas.local"]);
+      assert.deepEqual(guardRule(env), { id: 2, priority: 2, action: { type: "allow" },
+        condition: { requestDomains: ["192.168.1.20", "nas.local"], initiatorDomains: [EXT_ID], tabIds: [-1],
+          resourceTypes: ["xmlhttprequest", "other"] } }, referer);
+      assert.ok(headerRule(env).priority > guardRule(env).priority, "the allow rule does not switch headers off");
+    }
+  });
+
+  test("a registrable name that looks local is still a public page", async () => {
+    const env = await headers({ jobId: "j1", referer: "https://fritz.box/watch" }, ["cdn.example"]);
+    assert.equal(guardRule(env).action.type, "block");
   });
 
   test("the origin falls back to the referer's origin when missing or not http(s)", async () => {
     for (const origin of [undefined, "", "null"]) {
       const env = await headers({ jobId: "j1", referer: "https://site.example/a/b?c", origin }, ["cdn.example"]);
-      assert.deepEqual(env.env.calls.dnr[0].addRules[0].action.requestHeaders[1],
+      assert.deepEqual(headerRule(env).action.requestHeaders[1],
         { header: "origin", operation: "set", value: "https://site.example" });
     }
   });
 
   test("hosts must be a list and are capped at 200", async () => {
     let env = await headers({ jobId: "j1", referer: "https://site.example/" }, "cdn.example");
-    assert.deepEqual(env.env.calls.dnr[0].addRules[0].condition.requestDomains, []);
+    assert.deepEqual(headerRule(env).condition.requestDomains, []);
     env = await headers({ jobId: "j1", referer: "https://site.example/" },
       Array.from({ length: 300 }, (_, i) => `h${i}.example`));
-    assert.equal(env.env.calls.dnr[0].addRules[0].condition.requestDomains.length, 200);
+    assert.equal(headerRule(env).condition.requestDomains.length, 200);
   });
 
   test("rule ids continue from the stored counter (they survive a worker restart)", async () => {
     const env = await headers({ jobId: "j1", referer: "https://site.example/" }, ["a.example"], { session: { nextRuleId: 7 } });
-    assert.equal(env.env.calls.dnr[0].addRules[0].id, 7);
-    assert.equal(env.session.peek("nextRuleId"), 8);
+    assert.equal(headerRule(env).id, 7);
+    assert.deepEqual(guardRules(env).map((rule) => rule.id), [8, 9, 10]);
+    assert.equal(env.session.peek("nextRuleId"), 11);
     assert.equal(env.session.peek("engine-job:j1").ruleId, 7);
+    assert.equal(env.session.peek("engine-job:j1").guarded, true);
   });
 
-  test("a rule that cannot be added is not reported to the engine as an error", async () => {
-    const env = setup();
-    env.session.put("engine-job:j1", { jobId: "j1", referer: "https://site.example/" });
-    env.chrome.declarativeNetRequest.updateSessionRules = async () => {
-      throw new Error("too many rules");
+  test("a block rule that cannot be added fails the request; a header or allow rule does not", async () => {
+    const failing = (type) => (env) => {
+      const update = env.chrome.declarativeNetRequest.updateSessionRules;
+      env.chrome.declarativeNetRequest.updateSessionRules = async (change) => {
+        if (change.addRules?.[0]?.action.type === type) throw new Error("too many rules");
+        return update(change);
+      };
     };
-    assert.deepEqual(await env.send({ type: "engine-headers", jobId: "j1", hosts: ["a.example"] }, senders.engine), { ok: true });
+    const send = async (referer, breakRule) => {
+      const env = setup();
+      env.session.put("engine-job:j1", { jobId: "j1", referer });
+      breakRule(env);
+      return { env, reply: await env.send({ type: "engine-headers", jobId: "j1", hosts: ["a.example"] }, senders.engine) };
+    };
+    let { env, reply } = await send("https://site.example/", failing("block"));
+    assert.deepEqual(reply, { ok: false });
+    assert.equal(env.session.peek("engine-job:j1").guarded, undefined, "a later call tries again");
+    ({ reply } = await send("https://site.example/", failing("modifyHeaders")));
+    assert.deepEqual(reply, { ok: true });
+    ({ reply } = await send("http://10.0.0.2/", failing("allow")));
+    assert.deepEqual(reply, { ok: true });
   });
 });
 
@@ -571,7 +622,7 @@ describe("after a service-worker restart", () => {
     assert.equal(env.session.peek("stream-progress:j1").transferMode, "dash");
     assert.equal(env.session.peek("active-stream-job:4"), "j1");
     assert.equal(env.env.calls.notifications[0].message, "Film.mp4");
-    assert.deepEqual(env.env.calls.dnr, [{ removeRuleIds: [2], addRules: [] }]);
+    assert.deepEqual(env.env.calls.dnr, [{ removeRuleIds: [2, 3, 4, 5], addRules: [] }]);
     assert.equal(env.session.peek("engine-job:j1"), undefined);
     assert.ok(env.env.calls.createDocument.length === 1, "the engine is woken to release its temporary file");
   });

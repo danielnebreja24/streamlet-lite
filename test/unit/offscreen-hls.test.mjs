@@ -316,13 +316,30 @@ test("a merge failure discards the output and reports the error", async () => {
 
 test("messages the background cannot receive are ignored, and leftover track files do not block", async () => {
   const url = serveFmp4Track(`${CDN}/quiet`, 1);
-  env.rejectSend = () => true;
+  env.rejectSend = (message) => message.type !== "engine-headers"; // the save itself cannot start without that one
   env.opfs.removeFault = (name) => (name.startsWith("track") ? new Error("busy") : null);
   const result = await env.run(job(url));
   assert.equal(result.final.event, "done");
   const dir = env.jobsDir().children.get(result.final.jobId);
   assert.ok(dir.children.has("track0.mp4"), "removal failure is tolerated");
   assert.ok(dir.children.has("output.mp4"));
+});
+
+test("the save stops before any fetch when the local-network guard cannot be put in place", async () => {
+  for (const reply of [() => ({ ok: false }), () => undefined]) {
+    const url = serveFmp4Track(`${CDN}/unguarded`, 1);
+    env.requests.length = 0;
+    env.reply = (message) => (message.type === "engine-headers" ? reply() : { ok: true });
+    const result = await env.run(job(url));
+    env.reply = null;
+    assert.equal(result.final.event, "failed");
+    assert.match(result.final.error, /could not prepare this save/);
+    assert.deepEqual(env.requests, [], "nothing was fetched");
+  }
+  env.rejectSend = (message) => message.type === "engine-headers";
+  const result = await env.run(job(serveFmp4Track(`${CDN}/unreachable`, 1)));
+  env.rejectSend = null;
+  assert.equal(result.final.event, "failed");
 });
 
 test("a piece that concatenates init and data in one fetch is fine", async () => {

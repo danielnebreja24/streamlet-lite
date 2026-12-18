@@ -90,6 +90,26 @@
     }
   }
 
+  // isPrivateHost as declarativeNetRequest conditions, for block rules. The engine's fetch() follows
+  // redirects inside the browser, and Chrome hides a redirect's target from extensions (redirect:
+  // "manual" gives an opaque response), so a redirect from a public server to a local address can only
+  // be stopped by rules the browser checks on every hop before sending it. A URL is local if any one
+  // condition matches. They are split because Chrome refuses regexes over a small memory limit.
+  // Matched against canonical URLs (lowercase host, dotted-decimal IPv4). The first one is broader than
+  // isPrivateHost on purpose: every IPv6 literal, user:password@ and trailing-dot host counts as local,
+  // since a public stream reached that way is vanishingly rare and classifying them by regex is
+  // error-prone.
+  const ending = "(?::\\d*)?(?:[/?#]|$)";
+  const ipv4 = "(?:(?:0|10|127|22[4-9]|2[3-5]\\d)\\.\\d{1,3}|169\\.254|172\\.(?:1[6-9]|2\\d|3[01])|" +
+    "192\\.(?:168|0)|100\\.(?:6[4-9]|[7-9]\\d|1[01]\\d|12[0-7])|198\\.1[89])\\.\\d{1,3}\\.\\d{1,3}";
+  const PRIVATE_URL_CONDITIONS = [
+    // IPv6 literal | user:password@ | trailing dot | a name without a dot (http://router/)
+    { regexFilter: `^https?://(?:\\[|[^/?#]*@|[^/?#]*\\.${ending}|[^/?#@:.\\[\\]]+${ending})` },
+    { regexFilter: `^https?://${ipv4}\\.*${ending}` },
+    { requestDomains: [...LAN_SUFFIXES] }, // the name and every name under it
+  ];
+
+  globalThis.PRIVATE_URL_CONDITIONS = PRIVATE_URL_CONDITIONS;
   globalThis.isPrivateHost = isPrivateHost;
   globalThis.isPrivatePage = isPrivatePage;
   globalThis.mayFetch = mayFetch;

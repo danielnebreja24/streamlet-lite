@@ -17,7 +17,9 @@ const context = await chromium.launchPersistentContext(profile, {
   channel: "chromium",
   headless: true,
   downloadsPath: downloads,
-  args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`],
+  // *.test names resolve to the local server but count as public sites (they are not local names).
+  args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`,
+    "--host-resolver-rules=MAP *.test 127.0.0.1"],
 });
 const worker = context.serviceWorkers()[0] || await context.waitForEvent("serviceworker");
 // A just-installed worker registers its listeners a moment after it appears; real users install first and
@@ -99,6 +101,33 @@ try {
   const blocked = await save("blocked", "/hls-fmp4/index.m3u8", { referer: "https://example.com/watch" });
   check("public page cannot make it fetch a local-network address", !blocked?.ok && /local network/i.test(blocked?.error || ""),
     blocked?.error);
+
+  // A public stream server redirecting the engine to a local address: the request must never be sent.
+  {
+    const port = new URL(base).port;
+    const regexes = await worker.evaluate(() => Promise.all(PRIVATE_URL_CONDITIONS.filter((c) => c.regexFilter)
+      .map((c) => chrome.declarativeNetRequest.isRegexSupported({ regex: c.regexFilter }))));
+    check("Chrome accepts the local-network regexes", regexes.length === 2 && regexes.every((r) => r.isSupported),
+      JSON.stringify(regexes));
+    const viaRedirect = (to) => `http://public.test:${port}/go/index.m3u8?to=${encodeURIComponent(to)}`;
+    const saveFromPublicPage = (url) => worker.evaluate(({ url, port }) => downloadMedia({ url, kind: "playlist",
+      title: "Redirect", referer: `http://public.test:${port}/page/redirect`, jobId: crypto.randomUUID(), tabId: -1 })
+      .then((result) => result, (error) => ({ ok: false, error: String(error?.message || error) })), { url, port });
+
+    const before = log.length;
+    const redirected = await saveFromPublicPage(viaRedirect(`http://127.0.0.1:${port}/hls-fmp4/index.m3u8`));
+    const reached = log.slice(before).filter((entry) => entry.host.startsWith("127.0.0.1"));
+    check("a redirect to a local address is never requested", !redirected?.ok && reached.length === 0 &&
+      log.slice(before).some((entry) => entry.path.startsWith("/go/")),
+      `${redirected?.error}; local requests: ${JSON.stringify(reached.map((entry) => entry.path))}`);
+
+    const publicHop = await saveFromPublicPage(viaRedirect(`http://cdn.test:${port}/hls-fmp4/index.m3u8`));
+    check("a redirect to another public host still saves", publicHop?.ok && probe(publicHop.output).streams.length === 2,
+      publicHop?.error || publicHop?.output);
+
+    const rules = await worker.evaluate(() => chrome.declarativeNetRequest.getSessionRules());
+    check("no session rules left after the saves", rules.length === 0, JSON.stringify(rules));
+  }
 
   // Download all: the page loads the master and one of its renditions; only the master is saved.
   {

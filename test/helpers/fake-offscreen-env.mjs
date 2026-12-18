@@ -216,6 +216,7 @@ export function installEnv() {
     routes: new Map(), // url -> (request) => Response | Promise<Response>, or a route object
     onSend: null, // (message) => void, called synchronously inside sendMessage
     rejectSend: null, // (message) => boolean: make sendMessage reject
+    reply: null, // (message) => the background's reply; defaults to { ok: true }
     quota: 1e12,
     usage: 0,
     blobUrls: { created: [], revoked: [] },
@@ -233,7 +234,7 @@ export function installEnv() {
         env.messages.push(message);
         env.onSend?.(message);
         if (env.rejectSend?.(message)) return Promise.reject(new Error("Receiving end does not exist."));
-        return Promise.resolve();
+        return Promise.resolve(env.reply ? env.reply(message) : { ok: true });
       },
     },
   };

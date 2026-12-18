@@ -23,10 +23,12 @@ function send(jobId, event, data = {}) {
 }
 
 // fetch() cannot set Referer or Origin, so the background worker adds a declarativeNetRequest rule for
-// this job's hosts that sets them to what the page's own player sent.
+// this job's hosts that sets them to what the page's own player sent. The same call puts in place the
+// rule that stops redirects to the local network; without it the job must not fetch anything.
 async function allowHosts(jobId, urls) {
   const hosts = [...new Set(urls.map((url) => new URL(url).hostname))];
-  await chrome.runtime.sendMessage({ type: "engine-headers", jobId, hosts }).catch(() => {});
+  const reply = await chrome.runtime.sendMessage({ type: "engine-headers", jobId, hosts }).catch(() => null);
+  if (!reply?.ok) throw new Error("Streamlet Lite could not prepare this save. Reload the page and try again.");
 }
 
 function describeError(error) {

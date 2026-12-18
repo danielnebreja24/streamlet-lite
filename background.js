@@ -1,4 +1,4 @@
-importScripts("title.js", "engine/hosts.js"); // cleanTitle(), STREAMLET_BUILD, mayFetch()
+importScripts("title.js", "engine/hosts.js"); // cleanTitle(), STREAMLET_BUILD, mayFetch(), PRIVATE_URL_CONDITIONS
 
 // Detects media per tab, keeps the job list, and saves files. Streams (HLS/DASH) are joined by the
 // engine in the offscreen document; this worker hands it jobs and saves what it produces.
@@ -349,27 +349,65 @@ async function readEngineJob(jobId) {
   return (await chrome.storage.session.get(engineJobKey(jobId)))[engineJobKey(jobId)] || null;
 }
 
-// fetch() cannot set Referer or Origin; a session rule sets them on this job's requests, and only on
-// requests this extension makes outside any tab (the engine's), so pages are unaffected.
+// Session rules for one engine job, all limited to requests this extension makes outside any tab (the
+// engine's), so pages are unaffected. Each job owns a run of ids: ruleId for its headers, then the
+// guard's (one allow rule, or one block rule per local-address condition).
+const GUARD_IDS = PRIVATE_URL_CONDITIONS.length;
+const jobRuleIds = (job) => Array.from({ length: 1 + GUARD_IDS }, (_, i) => job.ruleId + i);
+const ENGINE_REQUESTS = { initiatorDomains: [chrome.runtime.id], tabIds: [-1], resourceTypes: ["xmlhttprequest", "other"] };
+
+function pageIsPrivate(pageUrl) {
+  try {
+    const page = new URL(pageUrl);
+    return /^https?:$/.test(page.protocol) && isPrivatePage(page.hostname);
+  } catch {
+    return false;
+  }
+}
+
+// Called by the engine before its first request and again as it learns more hosts. The guard stops
+// redirects to the local network, which the engine cannot see (see PRIVATE_URL_CONDITIONS): for a job from a
+// public page it blocks local addresses; for one from a private page it allows that job's own hosts over
+// any other job's block. The block must be in place before the engine fetches, so failing to add it
+// fails the job; the header rule and the allow rule are best effort.
 async function setJobHeaders(jobId, hosts) {
   await serialize(async () => {
     const job = await readEngineJob(jobId);
-    if (!job?.referer || !/^https?:/i.test(job.referer)) return;
-    let origin = job.origin;
-    if (!origin || !/^https?:/i.test(origin)) origin = new URL(job.referer).origin;
+    if (!job) throw new Error("Unknown job.");
     const allHosts = [...new Set([...(job.hosts || []), ...hosts])].filter(Boolean);
     if (!job.ruleId) {
       const { nextRuleId = 1 } = await chrome.storage.session.get("nextRuleId");
       job.ruleId = nextRuleId;
-      await chrome.storage.session.set({ nextRuleId: nextRuleId + 1 });
+      await chrome.storage.session.set({ nextRuleId: nextRuleId + 1 + GUARD_IDS });
     }
     job.hosts = allHosts;
     await chrome.storage.session.set({ [engineJobKey(jobId)]: job });
+    const guardIds = jobRuleIds(job).slice(1);
+    if (!pageIsPrivate(job.referer)) {
+      if (!job.guarded) {
+        await chrome.declarativeNetRequest.updateSessionRules({
+          removeRuleIds: guardIds,
+          addRules: PRIVATE_URL_CONDITIONS.map((condition, i) => ({ id: guardIds[i], priority: 1,
+            action: { type: "block" }, condition: { ...condition, ...ENGINE_REQUESTS } })),
+        });
+        job.guarded = true;
+        await chrome.storage.session.set({ [engineJobKey(jobId)]: job });
+      }
+    } else if (allHosts.length) {
+      await chrome.declarativeNetRequest.updateSessionRules({
+        removeRuleIds: [guardIds[0]],
+        addRules: [{ id: guardIds[0], priority: 2, action: { type: "allow" },
+          condition: { requestDomains: allHosts, ...ENGINE_REQUESTS } }],
+      }).catch(() => {});
+    }
+    if (!job.referer || !/^https?:/i.test(job.referer)) return;
+    let origin = job.origin;
+    if (!origin || !/^https?:/i.test(origin)) origin = new URL(job.referer).origin;
     await chrome.declarativeNetRequest.updateSessionRules({
       removeRuleIds: [job.ruleId],
       addRules: [{
         id: job.ruleId,
-        priority: 1,
+        priority: 3, // above the allow rule, which would otherwise switch header changes off
         action: {
           type: "modifyHeaders",
           requestHeaders: [
@@ -377,20 +415,17 @@ async function setJobHeaders(jobId, hosts) {
             { header: "origin", operation: "set", value: origin },
           ],
         },
-        condition: {
-          requestDomains: allHosts,
-          initiatorDomains: [chrome.runtime.id],
-          tabIds: [-1],
-          resourceTypes: ["xmlhttprequest", "other"],
-        },
+        condition: { requestDomains: allHosts, ...ENGINE_REQUESTS },
       }],
-    });
+    }).catch(() => {});
   });
 }
 
 async function endEngineJob(jobId) {
   const job = await readEngineJob(jobId);
-  if (job?.ruleId) await chrome.declarativeNetRequest.updateSessionRules({ removeRuleIds: [job.ruleId] }).catch(() => {});
+  if (job?.ruleId) {
+    await chrome.declarativeNetRequest.updateSessionRules({ removeRuleIds: jobRuleIds(job) }).catch(() => {});
+  }
   await chrome.storage.session.remove(engineJobKey(jobId));
   cancelledJobs.delete(jobId);
 }
@@ -629,7 +664,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   }
   if (msg.type === "engine-headers" && fromEngine) {
     setJobHeaders(msg.jobId, Array.isArray(msg.hosts) ? msg.hosts.slice(0, 200) : [])
-      .catch(() => {}).finally(() => sendResponse({ ok: true }));
+      .then(() => sendResponse({ ok: true }), () => sendResponse({ ok: false }));
     return true;
   }
   if (msg.type === "build") {
