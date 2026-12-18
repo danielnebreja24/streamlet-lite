@@ -2,7 +2,7 @@
 
 All notable changes to Streamlet Lite are listed here. Versions follow the `version` field in `manifest.json`.
 
-## Unreleased
+## 0.1.1 — 2026-12-18
 
 ### Fixed
 - A public page could make the extension fetch loopback or local-network addresses written in the old IPv4-compatible IPv6 form, such as `http://[::127.0.0.1]/`.
