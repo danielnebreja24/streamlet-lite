@@ -54,7 +54,7 @@
     if (!groups) return false;
     const [g0, g1, g2, g3, g4, g5, g6, g7] = groups;
     const embedded = () => ipv4Private(g6 >> 8, g6 & 0xff);
-    if (groups.slice(0, 7).every((g) => g === 0)) return g7 <= 1 || embedded(); // ::, ::1, ::a.b.c.d
+    if (groups.slice(0, 6).every((g) => g === 0)) return (g6 === 0 && g7 <= 1) || embedded(); // ::, ::1, ::a.b.c.d
     if (g0 === 0 && g1 === 0 && g2 === 0 && g3 === 0 && g4 === 0 && g5 === 0xffff) return embedded(); // IPv4-mapped
     if (g0 === 0x64 && g1 === 0xff9b && !g2 && !g3 && !g4 && !g5) return embedded(); // NAT64
     if (g0 === 0x2002) return ipv4Private(g1 >> 8, g1 & 0xff); // 6to4 carries an IPv4 address

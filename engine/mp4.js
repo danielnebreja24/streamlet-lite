@@ -89,6 +89,7 @@ function trackOf(trak) {
   const tkhdVersion = trak[tkhd.payload];
   const mdhd = find(trak, mdia.payload, mdia.end, "mdhd");
   const hdlr = find(trak, mdia.payload, mdia.end, "hdlr");
+  if (!mdhd) throw new Error("A track in the video is missing its header.");
   const mdhdVersion = trak[mdhd.payload];
   return {
     id: u32(trak, tkhd.payload + (tkhdVersion === 1 ? 20 : 12)),
@@ -150,6 +151,7 @@ export async function indexSource(source) {
 
 function parseMoov(moov) {
   const mvhd = find(moov, 8, moov.length, "mvhd");
+  if (!mvhd) throw new Error("The video data has no header (moov).");
   const mvex = find(moov, 8, moov.length, "mvex");
   const tracks = findAll(moov, 8, moov.length, "trak").map((trak) => trackOf(moov.slice(trak.start, trak.end)));
   const trex = new Map();

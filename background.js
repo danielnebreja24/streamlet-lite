@@ -263,19 +263,23 @@ async function listJobs(tabId) {
   const { [JOBS_KEY]: jobs = {} } = await chrome.storage.session.get(JOBS_KEY);
   const progress = await chrome.storage.session.get(Object.keys(jobs).map(progressKey));
   const active = (await chrome.storage.session.get(activeJobKey(tabId)))[activeJobKey(tabId)];
-  const kept = {};
+  const kept = [];
+  const expired = [];
   for (const job of Object.values(jobs)) {
     const current = progress[progressKey(job.jobId)] || null;
     const finished = ["complete", "failed", "cancelled"].includes(current?.phase);
-    if (finished && Date.now() - current.updatedAt > FINISHED_JOB_KEEP_MS) continue;
-    kept[job.jobId] = { ...job, progress: current, activeForTab: job.jobId === active };
+    if (finished && Date.now() - current.updatedAt > FINISHED_JOB_KEEP_MS) expired.push(job.jobId);
+    else kept.push({ ...job, progress: current, activeForTab: job.jobId === active });
   }
-  if (Object.keys(kept).length !== Object.keys(jobs).length) {
-    await serialize(() => chrome.storage.session.set({
-      [JOBS_KEY]: Object.fromEntries(Object.entries(kept).map(([id, { progress: _, activeForTab: __, ...job }]) => [id, job])),
-    }));
+  if (expired.length) {
+    // Re-read inside the queue: a job registered since the read above must not be overwritten.
+    await serialize(async () => {
+      const { [JOBS_KEY]: latest = {} } = await chrome.storage.session.get(JOBS_KEY);
+      for (const jobId of expired) delete latest[jobId];
+      await chrome.storage.session.set({ [JOBS_KEY]: latest });
+    });
   }
-  return Object.values(kept).sort((a, b) => b.startedAt - a.startedAt);
+  return kept.sort((a, b) => b.startedAt - a.startedAt);
 }
 
 async function setStreamProgress(jobId, progress, tabId) {

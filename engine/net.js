@@ -70,8 +70,7 @@ export class Gate {
 function pushbackReason(error) {
   if (error instanceof HttpStatusError) return BACK_OFF_STATUS.has(error.status) ? `HTTP ${error.status}` : "";
   if (error?.name === "TimeoutError") return "timed out waiting for a response";
-  if (error instanceof TypeError) return "connection failed";
-  return "";
+  return "connection failed"; // a TypeError: the only other kind fetchWithRetry retries
 }
 
 // One GET. range = [start, endInclusive] or null. Returns the body as a Uint8Array.
@@ -153,6 +152,7 @@ export async function runJobs(tracks, { gate, signal, pageUrl, onProgress, windo
   const controller = new AbortController();
   const abort = () => controller.abort();
   signal?.addEventListener("abort", abort, { once: true });
+  if (signal?.aborted) controller.abort(); // an already-aborted signal never fires "abort"
   const inner = controller.signal;
 
   const total = tracks.reduce((sum, track) => sum + track.jobs.length, 0);
@@ -214,9 +214,9 @@ export async function runJobs(tracks, { gate, signal, pageUrl, onProgress, windo
         const task = fetchWithRetry(next.state.jobs[next.index], gate, inner, pageUrl).then((bytes) => {
           stats.completed++;
           stats.bytes += bytes.length;
-          report(stats.completed === total);
           deliver(next.state, next.index, bytes);
-        }, fail).finally(() => {
+          report(stats.completed === total);
+        }, fail).catch(fail).finally(() => {
           inFlight.delete(task);
           wakeScheduler?.();
         });

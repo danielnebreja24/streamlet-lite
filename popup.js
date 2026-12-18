@@ -139,9 +139,9 @@ function watchProgress(jobId, rows, overallButton, tabId, { untilStopped = false
   let sawRunning = false;
   let timer;
   const poll = async () => {
-    if (stopped) return;
     try {
       const progress = await chrome.runtime.sendMessage({ type: "streamProgress", jobId, tabId });
+      if (stopped) return; // the save finished while this answer was on its way; don't draw over the result
       // Reopening the popup must not replay an earlier save as this page's state; that would
       // disable the row and make it impossible to save the same playlist again.
       const replay = progress && !jobId && !sawRunning && FINISHED.includes(progress.phase);

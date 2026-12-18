@@ -4,7 +4,7 @@
 
 // Bump on every change to background.js or the engine protocol. The popup reloads from disk each time it
 // opens but the background worker only on "Reload" in chrome://extensions, so the popup compares this.
-const STREAMLET_BUILD = 1;
+const STREAMLET_BUILD = 2;
 
 const SITE_WORDS = /\.(?:com|net|org|to|tv|cc|me|io|ru|ws|site)\b|watch|free|online|stream|movies?|flix|hd|cinema|tv|youtube|api/i;
 
