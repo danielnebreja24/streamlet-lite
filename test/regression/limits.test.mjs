@@ -3,7 +3,6 @@
 // offscreen.js and are covered by that file's tests; here we pin the DASH whole-file plan they act on.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { DOMParser } from "linkedom";
 import { planDash } from "../../engine/dash.js";
 import { parseMedia } from "../../engine/hls.js";
@@ -27,7 +26,16 @@ test("limits are 10000 pieces and 5 MiB playlists", () => {
 });
 
 test("DASH bomb: a SegmentTimeline repeat of a billion is refused before allocating", () => {
-  const bomb = readFileSync(new URL("../fixtures/dash-bomb/manifest.mpd", import.meta.url), "utf8");
+  // The same manifest test/fixtures.mjs writes for the end-to-end test (test/fixtures/dash-bomb).
+  const bomb = `<?xml version="1.0"?>
+<MPD xmlns="urn:mpeg:dash:schema:mpd:2011" type="static" mediaPresentationDuration="PT10S">
+  <Period><AdaptationSet contentType="video" mimeType="video/mp4">
+    <SegmentTemplate media="seg-$Number$.m4s" initialization="init.mp4" timescale="1000">
+      <SegmentTimeline><S t="0" d="1" r="999999999"/></SegmentTimeline>
+    </SegmentTemplate>
+    <Representation id="v" bandwidth="1000" width="640" height="360"/>
+  </AdaptationSet></Period>
+</MPD>`;
   quickly(() => plan(bomb), /The DASH playlist has too many pieces\./);
 });
 
