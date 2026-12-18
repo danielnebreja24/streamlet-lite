@@ -8,6 +8,10 @@ Streamlet Lite is a small add-on for your web browser. When you watch a video on
 - **Nothing else to install.** No extra programs and no typing commands.
 - **Free, and private.** It doesn't send anything to us or anyone else.
 
+### ⬇️ [Download Streamlet Lite (streamlet-lite.zip)](https://github.com/danielnebreja24/streamlet-lite/releases/latest/download/streamlet-lite.zip)
+
+Then follow the [install guide](#2-install-it-about-2-minutes) for your computer.
+
 > Only save videos you own or have permission to download.
 
 ---
@@ -37,6 +41,10 @@ Streamlet Lite is a small add-on for your web browser. When you watch a video on
 ## 2. Install it (about 2 minutes)
 
 Streamlet Lite isn't in the Chrome Web Store, so you add it by hand. It's safe and you only do it once.
+
+**First, download it:** click **[streamlet-lite.zip](https://github.com/danielnebreja24/streamlet-lite/releases/latest/download/streamlet-lite.zip)**. It saves to your **Downloads** folder. *(All versions are on the [Releases page](https://github.com/danielnebreja24/streamlet-lite/releases).)*
+
+> Use this download, not GitHub's green **Code → Download ZIP** button. That one includes developer files and unzips to a folder with a different name.
 
 **Pick your computer and follow that guide from top to bottom:**
 
@@ -300,7 +308,7 @@ Streamlet Lite doesn't shrink or convert videos.
 ## 7. Update or remove it
 
 **To update:**
-1. Replace the files in your `streamlet-lite` folder with the new ones. Keep the folder in the same place.
+1. Download the newest [streamlet-lite.zip](https://github.com/danielnebreja24/streamlet-lite/releases/latest/download/streamlet-lite.zip) and unzip it. Copy its files into your existing `streamlet-lite` folder, replacing the old ones. Keep the folder in the same place.
 2. Open your extensions page (see [the address table](#your-browsers-extensions-page)).
 3. Click the **Reload** ↻ arrow on the Streamlet Lite card.
 
